@@ -98,10 +98,12 @@ const Importer = (() => {
     ['why', /^(why|reason|because|เพราะอะไร|เหตุผล|ทำไม)$/],
     ['thesis', /^(thesis|investment thesis|note|notes|หมายเหตุ|สรุป)$/],
     ['url', /^(url|link|deep dive|deepdive|ลิงก์)$/],
+    ['status', /^(status|สถานะ)$/],
     ['asof', /^(as of|asof|date|updated|วันที่|อัปเดต)$/],
   ];
   const norm = s => String(s ?? '').toLowerCase().replace(/[_\n]+/g, ' ').replace(/\((?!%)[^)]*\)/g, '').replace(/[:*]/g, '').replace(/\s+/g, ' ').trim();
-  const field = h => { const c = COLS.find(([, re]) => re.test(norm(h))); return c ? c[0] : null; };
+  // entry1, buy 2, ไม้ 3 ... : staged buys
+  const field = h => { const n = /^(?:entry|buy|ซื้อ|ไม้|ไม้ที่) ?([1-9])$/.exec(norm(h)); if (n) return 'entry' + n[1]; const c = COLS.find(([, re]) => re.test(norm(h))); return c ? c[0] : null; };
 
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : null;
@@ -160,6 +162,7 @@ const Importer = (() => {
       const act = action(o.action);
       if (act && pos(o.tprice)) triggers.push({ action: act, op: opOf(o.op ?? o.tprice, act), price: pos(o.tprice) });
       ['buy', 'sell', 'observe'].forEach(a => { if (pos(o[a])) triggers.push({ action: a, op: opOf(o[a], a), price: pos(o[a]) }); });
+      for (let n = 1; n < 10; n++) { const p = o['entry' + n]; if (pos(p)) triggers.push({ action: 'buy', op: opOf(p, 'buy'), price: pos(p), n }); }
       triggers.forEach(t => { t.look = str(o.look); t.why = str(o.why); });
       const d = clean({ ...o, symbol: o.symbol ? sym : '', name: o.name || (o.symbol ? '' : sym), triggers });
       const cur = bySym.get(sym);
@@ -172,10 +175,10 @@ const Importer = (() => {
   function clean(o) {
     return {
       symbol: str(o.symbol).toUpperCase().slice(0, 30), name: str(o.name).slice(0, 80), type: str(o.type), currency: str(o.currency).toUpperCase().slice(0, 3),
-      bear: pos(o.bear ?? o.bare), base: pos(o.base), bull: pos(o.bull), mos: pct(o.mos), thesis: str(o.thesis), url: link(o.url), asof: day(o.asof),
+      bear: pos(o.bear ?? o.bare), base: pos(o.base), bull: pos(o.bull), mos: pct(o.mos), thesis: str(o.thesis), url: link(o.url), status: str(o.status).slice(0, 20), asof: day(o.asof),
       triggers: (Array.isArray(o.triggers) ? o.triggers : []).map(t => {
         const a = action(t && t.action), p = pos(t && t.price);
-        return a && p ? { action: a, op: opOf(t.op, a), price: p, look: str(t.look), why: str(t.why) } : null;
+        return a && p ? { action: a, op: opOf(t.op, a), price: p, look: str(t.look), why: str(t.why), ...(Number.isInteger(t.n) && t.n > 0 && t.n < 10 ? { n: t.n } : {}) } : null;
       }).filter(Boolean),
     };
   }

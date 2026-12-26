@@ -41,3 +41,5 @@ textarea { font: inherit; color: inherit; }
 a.btn { text-decoration: none; }
 .remind .btn { font-size: 14px; padding: 11px 10px; }
 #pkBtn { margin-bottom: 14px; }
+.st-locked { color: var(--buy); }
+.st-unconfirmed, .st-proposed { color: var(--observe); }

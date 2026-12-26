@@ -6,13 +6,14 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => crypto.randomUUID();
-const VERSION = 6;
+const VERSION = 7;
 const TWO_HOURS = 2 * 3600e3;
 const WORKER_RE = /^https:\/\/[\w.-]+\.workers\.dev$/i;
 
 const TYPES = {
   th_stock: { label: 'หุ้นไทย', suffix: '.BK', ph: 'เช่น PTT, KBANK', re: /หุ้นไทย|^th|\bset\b/i },
   dr: { label: 'DR', suffix: '.BK', ph: 'เช่น AAPL80', re: /^dr/i },
+  hk_stock: { label: 'หุ้นฮ่องกง', suffix: '.HK', ph: 'เช่น 0700, 1810', re: /ฮ่องกง|hong ?kong|^hk/i },
   us_stock: { label: 'หุ้น US', ph: 'เช่น AAPL, NVDA, VOO', re: /หุ้น ?us|หุ้นสหรัฐ|หุ้นอเมริกา|หุ้นนอก|หุ้นต่างประเทศ|us stock|^us$|etf/i },
   th_fund: { label: 'กองทุนไทย', manual: true, cur: 'THB', re: /กองทุนไทย/i },
   fx_fund: { label: 'กองทุนต่างประเทศ', ph: 'สัญลักษณ์ Yahoo หรือใส่ NAV เอง', re: /กองทุน|fund/i },
@@ -163,8 +164,8 @@ const isStale = () => state.items.length && Date.now() - state.lastRefresh >= TW
 // send triggers to the worker so it can watch while the app is closed
 function queueWatch() { if (state.settings.push) { clearTimeout(watchTimer); watchTimer = setTimeout(() => sendWatch().catch(e => { $('#pushMsg').textContent = '⚠ ' + e.message; toast('ส่ง trigger ไปที่ worker ไม่ได้: ' + e.message); }), 1200); } }
 const sendWatch = () => api('watch', { updated: state.updated, items: state.items.filter(i => i.symbol && i.manual == null && i.triggers.length).map(i => ({
-  symbol: i.symbol, label: label(i),
-  triggers: i.triggers.map(t => ({ id: t.id, action: t.action, op: t.op, price: t.price, ...(state.settings.notes && t.look ? { look: t.look } : {}) })),
+  symbol: i.symbol, label: label(i) + (i.status ? ` (${i.status})` : ''),
+  triggers: i.triggers.map(t => ({ id: t.id, action: t.action, op: t.op, price: t.price, ...(t.n || (state.settings.notes && t.look) ? { look: [t.n && 'ไม้ ' + t.n, state.settings.notes && t.look].filter(Boolean).join(' · ') } : {}) })),
 })) });
 
 // ---------- numbers ----------
@@ -184,6 +185,8 @@ function view(i) {
     mos: price != null && i.base ? 1 - price / i.base : null, buyAt: i.base && i.mos != null ? i.base * (1 - i.mos / 100) : null,
     chk, due: !chk || Date.now() - chk.at > state.settings.days * 864e5 };
 }
+const lot = t => t.n ? ` · ไม้ ${t.n}` : '';
+const tag = i => i.status ? ` <span class="tag st-${esc(i.status.toLowerCase().replace(/[^a-z]/g, ''))}">${esc(i.status)}</span>` : '';
 const sign = t => t.op === '<=' ? '≤' : '≥';
 const diveUrl = i => { const u = i.url || state.settings.dive; return /^https:\/\//i.test(u) ? u : ''; };
 
@@ -210,9 +213,9 @@ function render() {
 }
 function row(v) {
   const t = v.trig[0], show = v.hits.length ? v.hits : t ? [t] : [];
-  return `<button type="button" class="item" data-id="${esc(v.i.id)}"><span class="sym">${esc(label(v.i))}</span><span class="val">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></span>
+  return `<button type="button" class="item" data-id="${esc(v.i.id)}"><span class="sym">${esc(label(v.i))}${tag(v.i)}</span><span class="val">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></span>
     <span class="nm">${esc(v.name)}</span><span class="pnl ${v.day > 0 ? 'up' : v.day < 0 ? 'down' : 'muted'}">${v.day == null ? (v.i.manual != null ? 'ราคาเอง' : '') : pc(v.day, true)}</span>
-    ${show.map(t => `<span class="trg"><span class="act ${t.action}">${ACT[t.action]}</span> ${sign(t)} ${fmt(t.price)} <span class="muted">${t.hit ? 'ถึงแล้ว' : t.gap == null ? 'รอราคา' : 'อีก ' + pc(t.gap, true)}</span></span>`).join('') || '<span class="trg muted">ยังไม่มี trigger</span>'}
+    ${show.map(t => `<span class="trg"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span> ${sign(t)} ${fmt(t.price)} <span class="muted">${t.hit ? 'ถึงแล้ว' : t.gap == null ? 'รอราคา' : 'อีก ' + pc(t.gap, true)}</span></span>`).join('') || '<span class="trg muted">ยังไม่มี trigger</span>'}
     ${v.hits[0] && v.hits[0].look ? `<span class="look">${esc(v.hits[0].look)}</span>` : ''}
     <span class="meta"><span>${v.i.base ? `Base ${fmt(v.i.base)} · MOS ตอนนี้ ${pc(v.mos)}${v.i.mos != null ? ` (ต้องการ ${v.i.mos}%)` : ''}` : 'ยังไม่มี valuation'}</span><span class="${v.due ? 'stale' : ''}">${v.chk ? 'เช็ก thesis ' + date(v.chk.at) : 'ยังไม่เคยเช็ก thesis'}</span></span></button>`;
 }
@@ -225,7 +228,7 @@ function openDetail(id) {
   if (!i) return;
   openId = id;
   const v = view(i), url = diveUrl(i), h = i.hist && i.hist[0];
-  $('#detailBody').innerHTML = `<div class="sheet-head"><h2>${esc(label(i))} <span class="tag">${esc((TYPES[i.type] || TYPES.other).label)}</span></h2><button type="button" class="icon-btn" data-close aria-label="ปิด">✕</button></div>
+  $('#detailBody').innerHTML = `<div class="sheet-head"><h2>${esc(label(i))} <span class="tag">${esc((TYPES[i.type] || TYPES.other).label)}</span>${tag(i)}</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">✕</button></div>
     <div class="big">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></div><div class="small muted">${esc(v.name)}</div>
     <section><div class="card remind" style="margin:0"><b>เช็ก thesis ใน deep dive อีกรอบก่อน</b><p>${v.chk ? `ล่าสุด ${date(v.chk.at)}: ${VERDICT[v.chk.verdict] || ''}${v.chk.note ? ' · ' + esc(v.chk.note) : ''}${v.due ? ' · <span class="stale">เกินกำหนดแล้ว</span>' : ''}` : 'ยังไม่เคยเช็ก'}</p>
       <div class="row"><button type="button" class="btn" data-copy="one">คัดลอกคำถาม</button>${url ? `<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="${esc(url)}">เปิด deep dive</a>` : ''}</div>
@@ -233,7 +236,7 @@ function openDetail(id) {
       <p style="margin:12px 0 6px">เช็กแล้ว thesis เป็นอย่างไร?</p>
       <div class="form"><input id="chkNote" placeholder="บันทึกสั้นๆ (ไม่ใส่ก็ได้)" aria-label="บันทึกการเช็ก thesis"></div>
       <div class="row">${Object.entries(VERDICT).map(([k, n]) => `<button type="button" class="btn ghost small-btn" data-v="${k}">${n}</button>`).join('')}</div></div></section>
-    <section><h2>Trigger</h2>${v.trig.map(t => `<div class="trow"><div class="top"><span class="act ${t.action}">${ACT[t.action]}</span><b>${sign(t)} ${fmt(t.price)}</b><span class="muted small">${t.hit ? 'ถึงแล้ว' : t.gap == null ? '' : 'อีก ' + pc(t.gap, true)}</span></div>
+    <section><h2>Trigger</h2>${v.trig.map(t => `<div class="trow"><div class="top"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span><b>${sign(t)} ${fmt(t.price)}</b><span class="muted small">${t.hit ? 'ถึงแล้ว' : t.gap == null ? '' : 'อีก ' + pc(t.gap, true)}</span></div>
       ${t.look ? `<p class="pre"><span>ต้องดูอะไร</span>${esc(t.look)}</p>` : ''}${t.why ? `<p class="pre"><span>เพราะอะไร</span>${esc(t.why)}</p>` : ''}</div>`).join('') || '<p class="muted small">ยังไม่มี trigger</p>'}</section>
     <section><h2>Valuation${i.asof ? ` <span class="small muted">ณ ${esc(i.asof)}</span>` : ''}</h2>
       <div class="vals">${[['Bear', i.bear], ['Base', i.base], ['Bull', i.bull], ['ซื้อที่ MOS', v.buyAt]].map(([n, x]) => `<div><span class="label">${n}</span><b>${fmt(x)}</b><span class="small muted">${x && v.price ? pc(x / v.price - 1, true) : ''}</span></div>`).join('')}</div>
@@ -262,8 +265,9 @@ ${items.map(i => { const v = view(i); return [
     `## ${label(i)}${v.name && v.name !== label(i) ? ' (' + v.name + ')' : ''}`,
     `ราคา ${fmt(v.price)} ${v.cur}${v.mos != null ? ` · MOS ตอนนี้ ${pc(v.mos)}` : ''}`,
     i.base || i.bear || i.bull ? `Valuation เดิม: bear ${fmt(i.bear)} / base ${fmt(i.base)} / bull ${fmt(i.bull)}${i.mos != null ? ` · MOS ที่ต้องการ ${i.mos}%` : ''}` : 'ยังไม่มี valuation',
+    i.status && `สถานะราคาเข้า: ${i.status}`,
     i.thesis && `Thesis เดิม: ${i.thesis}`,
-    ...v.trig.map(t => `Trigger ${t.action} ${t.op} ${t.price}${t.hit ? ' (ถึงแล้ว)' : ''}${t.look ? ' · ต้องดู: ' + t.look : ''}${t.why ? ' · เพราะ: ' + t.why : ''}`),
+    ...v.trig.map(t => `Trigger ${t.action}${t.n ? ` ไม้ ${t.n}` : ''} ${t.op} ${t.price}${t.hit ? ' (ถึงแล้ว)' : ''}${t.look ? ' · ต้องดู: ' + t.look : ''}${t.why ? ' · เพราะ: ' + t.why : ''}`),
   ].filter(Boolean).join('\n'); }).join('\n\n')}
 
 ตอบเป็นรายตัว:
@@ -272,8 +276,8 @@ ${items.map(i => { const v = view(i); return [
 3. bear / base / bull และ MOS ควรเปลี่ยนไหม เพราะอะไร
 4. ถ้าราคาถึง trigger แล้ว ต้องดูอะไรก่อนตัดสินใจ
 
-ปิดท้ายด้วย JSON ก้อนเดียวใน code block รูปแบบนี้ (ราคาใช้สกุลเดียวกับราคาตลาด, mos เป็น %, action เป็น buy / sell / observe, ไม่มีข้อมูลให้ใส่ null):
-[{"symbol":"${items[0].symbol || label(items[0])}","bear":0,"base":0,"bull":0,"mos":25,"thesis":"สรุปสั้นๆ","asof":"YYYY-MM-DD","triggers":[{"action":"buy","op":"<=","price":0,"look":"ต้องดูอะไร","why":"เพราะอะไร"}]}]`;
+ปิดท้ายด้วย JSON ก้อนเดียวใน code block รูปแบบนี้ (ราคาใช้สกุลเดียวกับราคาตลาด, mos เป็น %, action เป็น buy / sell / observe, n คือไม้ที่ ถ้าแบ่งซื้อ, ไม่มีข้อมูลให้ใส่ null):
+[{"symbol":"${items[0].symbol || label(items[0])}","bear":0,"base":0,"bull":0,"mos":25,"thesis":"สรุปสั้นๆ","asof":"YYYY-MM-DD","status":"locked","triggers":[{"action":"buy","n":1,"op":"<=","price":0,"look":"ต้องดูอะไร","why":"เพราะอะไร"}]}]`;
 }
 async function copy(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('คัดลอกไม่ได้ เบราว์เซอร์ไม่อนุญาต'); }
@@ -291,7 +295,7 @@ function openEdit(i) {
   $('#fSymbol').value = i ? i.symbol : ''; $('#fName').value = i ? i.name : ''; $('#fCur').value = i ? i.currency : '';
   $('#fManual').value = i && i.manual != null ? i.manual : '';
   Object.entries(FIELDS).forEach(([f, k]) => { $('#' + f).value = i && i[k] != null ? i[k] : ''; });
-  $('#fThesis').value = i ? i.thesis : ''; $('#fUrl').value = i ? i.url : '';
+  $('#fStatus').value = i ? i.status || '' : ''; $('#fThesis').value = i ? i.thesis : ''; $('#fUrl').value = i ? i.url : '';
   draftT = i ? structuredClone(i.triggers) : [];
   $('#delBtn').hidden = !i; $('#editErr').textContent = ''; $('#results').innerHTML = '';
   typeChanged(); drawT();
@@ -343,7 +347,7 @@ function fixSymbol(sym, type) {
 $('#editForm').addEventListener('submit', e => {
   e.preventDefault();
   const type = $('#fType').value, val = id => $('#' + id).value.trim();
-  const d = { type, symbol: fixSymbol(val('fSymbol'), type), name: val('fName'), currency: val('fCur').toUpperCase() || TYPES[type].cur || '', manual: null, thesis: val('fThesis'), url: val('fUrl') };
+  const d = { type, symbol: fixSymbol(val('fSymbol'), type), name: val('fName'), status: val('fStatus'), currency: val('fCur').toUpperCase() || TYPES[type].cur || '', manual: null, thesis: val('fThesis'), url: val('fUrl') };
   const bad = m => { $('#editErr').textContent = m; };
   for (const [f, k, n] of [['fManual', 'manual', 'ราคาเอง'], ['fBear', 'bear', 'Bear'], ['fBase', 'base', 'Base'], ['fBull', 'bull', 'Bull'], ['fMos', 'mos', 'MOS']]) {
     d[k] = val(f) === '' ? null : Importer.num(val(f).replace('%', ''));
@@ -392,6 +396,7 @@ function guessType(d) {
   const t = d.type && (TYPES[d.type] ? d.type : (Object.entries(TYPES).find(([, x]) => x.re.test(d.type)) || [])[0]);
   if (t) return t;
   if (/\.BK$/.test(d.symbol)) return 'th_stock';
+  if (/\.HK$/.test(d.symbol)) return 'hk_stock';
   if (/^(BTC|ETH|SOL|BNB|XRP|ADA|DOGE)$|-(USD|THB)$/.test(d.symbol)) return 'crypto';
   if (/ทองแท่ง/.test(d.name)) return 'th_gold_bar';
   if (/^(GC=F|GLD|IAU)$/.test(d.symbol)) return 'us_gold';
@@ -399,14 +404,14 @@ function guessType(d) {
 }
 function match(d) {
   const same = s => state.items.find(x => x.symbol && x.symbol === s);
-  return (d.symbol && (same(d.symbol) || same(d.symbol + '.BK') || same(d.symbol + '-USD'))) || (d.name && state.items.find(x => !d.symbol && x.name === d.name)) || null;
+  return (d.symbol && (same(d.symbol) || same(d.symbol + '.BK') || same(d.symbol + '.HK') || same(d.symbol + '-USD'))) || (d.name && state.items.find(x => !d.symbol && x.name === d.name)) || null;
 }
 function showImport({ items, ignored }) {
   pending = items.map(d => ({ d, cur: match(d) }));
   $('#impMsg').textContent = items.length ? `พบ ${items.length} ตัว ตรวจก่อนบันทึก` + (ignored.length ? ` · คอลัมน์ที่ไม่รู้จัก: ${ignored.join(', ')}` : '')
     : 'อ่านไม่เจอข้อมูล ต้องมีหัวคอลัมน์ เช่น Symbol, Bear, Base, Bull, MOS, Buy, Sell หรือเป็น JSON จาก deep dive';
-  $('#impList').innerHTML = pending.map(({ d, cur }) => `<div class="trow"><div class="top"><b>${esc(d.symbol || d.name)}</b><span class="tag">${cur ? 'อัปเดต' : 'ใหม่ · ' + TYPES[guessType(d)].label}</span></div>
-    <span class="small muted">Bear ${fmt(d.bear)} / Base ${fmt(d.base)} / Bull ${fmt(d.bull)} · MOS ${d.mos != null ? d.mos + '%' : '—'}</span><div class="top">${d.triggers.map(t => `<span class="act ${t.action}">${ACT[t.action]} ${sign(t)} ${fmt(t.price)}</span>`).join('')}</div>
+  $('#impList').innerHTML = pending.map(({ d, cur }) => `<div class="trow"><div class="top"><b>${esc(d.symbol || d.name)}</b><span class="tag">${cur ? 'อัปเดต' : 'ใหม่ · ' + TYPES[guessType(d)].label}</span>${tag(d)}</div>
+    <span class="small muted">Bear ${fmt(d.bear)} / Base ${fmt(d.base)} / Bull ${fmt(d.bull)} · MOS ${d.mos != null ? d.mos + '%' : '—'}</span><div class="top">${d.triggers.map(t => `<span class="act ${t.action}">${ACT[t.action]}${lot(t)} ${sign(t)} ${fmt(t.price)}</span>`).join('')}</div>
     ${cur && cur.triggers.length && d.triggers.length ? `<span class="small stale">แทน trigger เดิม ${cur.triggers.length} อัน</span>` : ''}</div>`).join('');
   $('#impGo').hidden = !items.length;
 }
@@ -421,11 +426,11 @@ $('#impGo').onclick = () => {
       const merged = { bear: d.bear ?? cur.bear, base: d.base ?? cur.base, bull: d.bull ?? cur.bull };
       keepHist(cur, merged); Object.assign(cur, merged);
       if (d.mos != null) cur.mos = d.mos;
-      ['name', 'thesis', 'url', 'asof', 'currency'].forEach(k => { if (d[k]) cur[k] = d[k]; });
-      if (ts.length) cur.triggers = ts.map(t => { const o = cur.triggers.find(x => x.action === t.action && x.op === t.op && x.price === t.price); return o ? { ...o, look: t.look || o.look, why: t.why || o.why } : t; });
+      ['name', 'thesis', 'url', 'asof', 'currency', 'status'].forEach(k => { if (d[k]) cur[k] = d[k]; });
+      if (ts.length) cur.triggers = ts.map(t => { const o = cur.triggers.find(x => x.action === t.action && x.op === t.op && x.price === t.price); return o ? { ...o, look: t.look || o.look, why: t.why || o.why, ...(t.n ? { n: t.n } : {}) } : t; });
     } else {
       const type = guessType(d);
-      state.items.push({ id: uid(), type, symbol: fixSymbol(d.symbol, type), name: d.name || (TYPES[type].manual ? d.symbol : ''), currency: d.currency || TYPES[type].cur || '', manual: null, bear: d.bear, base: d.base, bull: d.bull, mos: d.mos, thesis: d.thesis, url: d.url, asof: d.asof, triggers: ts, checks: [], hist: [] });
+      state.items.push({ id: uid(), type, symbol: fixSymbol(d.symbol, type), name: d.name || (TYPES[type].manual ? d.symbol : ''), currency: d.currency || TYPES[type].cur || '', manual: null, bear: d.bear, base: d.base, bull: d.bull, mos: d.mos, thesis: d.thesis, url: d.url, status: d.status, asof: d.asof, triggers: ts, checks: [], hist: [] });
     }
   }
   const n = pending.length; persist(); $('#imp').close(); show('list'); render(); refresh(); toast(`บันทึก ${n} ตัวแล้ว`);
