@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => crypto.randomUUID();
-const VERSION = 5;
+const VERSION = 6;
 const TWO_HOURS = 2 * 3600e3;
 const WORKER_RE = /^https:\/\/[\w.-]+\.workers\.dev$/i;
 
@@ -460,6 +460,15 @@ $('#saveUrl').onclick = async () => {
   render(); if (q) refresh();
 };
 $('#copyWorker').onclick = async () => { try { const r = await fetch('worker/watch-worker.js'); if (!r.ok) throw 0; copy(await r.text(), 'คัดลอกโค้ดแล้ว'); } catch { toast('โหลดโค้ดไม่ได้'); } };
+$('#saveKey').onclick = async () => {
+  const k = $('#setKey').value.trim(), s = state.settings, msg = t => { $('#pushMsg').textContent = t; };
+  if (!/^\w{20,64}$/.test(k)) { msg('⚠ กุญแจไม่ถูกต้อง คัดลอกใหม่จากแอปเดิม'); return; }
+  if (!s.url) { msg('⚠ ใส่ URL ตัวดึงราคาแล้วกดบันทึกก่อน'); return; }
+  const old = s.key; s.key = k;
+  try { await api('status'); $('#setKey').value = ''; persist(); msg('กุญแจถูกต้อง กดเปิดแจ้งเตือนได้เลย'); }
+  catch (e) { s.key = old; msg('⚠ ' + e.message); }
+};
+$('#copyKey2').onclick = () => $('#copyKey').click();
 $('#copyKey').onclick = () => copy(state.settings.key, 'คัดลอกกุญแจแล้ว');
 // Port Monitor's service worker covers this folder too, so serviceWorker.ready can return the wrong one
 let swReg = null;

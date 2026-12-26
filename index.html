@@ -16,8 +16,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="base.css?v=5">
-<link rel="stylesheet" href="watch.css?v=5">
+<link rel="stylesheet" href="base.css?v=6">
+<link rel="stylesheet" href="watch.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -82,6 +82,13 @@
           <li>เอา URL ของ worker ใหม่มาใส่ช่องด้านบน → บันทึก → กด <b>เปิดแจ้งเตือน</b></li>
         </ol>
         <p class="small muted">iPhone ต้องกด แชร์ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดจากไอคอนก่อน จึงเปิดแจ้งเตือนได้</p>
+      </details>
+      <details id="moveKey">
+        <summary>ย้ายมาจากเบราว์เซอร์อื่น (ใช้กุญแจเดิม)</summary>
+        <p class="small muted">ในแอปเดิมกด "คัดลอกกุญแจ" แล้วมาวางตรงนี้ ไม่ต้องแก้ Cloudflare</p>
+        <button type="button" class="btn ghost" id="copyKey2">คัดลอกกุญแจของเครื่องนี้</button>
+        <label style="margin-top:12px">วางกุญแจเดิม <input id="setKey" type="password" autocomplete="off"></label>
+        <button type="button" class="btn ghost" id="saveKey">ใช้กุญแจนี้</button>
       </details>
       <div class="row"><button type="button" class="btn" id="pushOn">เปิดแจ้งเตือน</button><button type="button" class="btn ghost" id="pushTest">ส่งทดสอบ</button></div>
       <p class="small muted" id="pushMsg" role="status"></p>
@@ -158,8 +165,8 @@
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>
-<script src="secure.js?v=5"></script>
-<script src="import.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="secure.js?v=6"></script>
+<script src="import.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
