@@ -6,6 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => crypto.randomUUID();
+const VERSION = 5;
 const TWO_HOURS = 2 * 3600e3;
 const WORKER_RE = /^https:\/\/[\w.-]+\.workers\.dev$/i;
 
@@ -432,6 +433,7 @@ $('#impGo').onclick = () => {
 
 // ---------- settings ----------
 function fillSettings() {
+  $('#ver').textContent = 'เวอร์ชัน ' + VERSION;
   const s = state.settings;
   if (!s.key) { s.key = Secure.toB64(crypto.getRandomValues(new Uint8Array(24))).replace(/[+/=]/g, 'x'); saveLocal(); }
   $('#setUrl').value = s.url; $('#setNotes').checked = s.notes; $('#setDive').value = s.dive; $('#setDays').value = s.days; $('#setLock').value = s.lock;

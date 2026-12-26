@@ -16,8 +16,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="base.css">
-<link rel="stylesheet" href="watch.css">
+<link rel="stylesheet" href="base.css?v=5">
+<link rel="stylesheet" href="watch.css?v=5">
 </head>
 <body>
 <header class="topbar">
@@ -66,7 +66,7 @@
 
   <section id="view-settings" class="view" aria-label="ตั้งค่า">
     <div class="card form">
-      <h2>ตัวดึงราคาและแจ้งเตือน</h2>
+      <h2>ตัวดึงราคาและแจ้งเตือน <span id="ver" class="tag"></span></h2>
       <label>URL ตัวดึงราคา <input id="setUrl" type="url" inputmode="url" placeholder="https://xxx.yyy.workers.dev" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn" id="saveUrl">บันทึกและทดสอบ</button>
       <p class="small muted" id="urlMsg" role="status"></p>
@@ -158,8 +158,8 @@
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>
-<script src="secure.js"></script>
-<script src="import.js"></script>
-<script src="app.js"></script>
+<script src="secure.js?v=5"></script>
+<script src="import.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

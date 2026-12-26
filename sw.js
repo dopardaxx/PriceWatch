@@ -1,9 +1,9 @@
 // App shell cache + push notifications for Price Watch. Prices are never cached.
-const PREFIX = 'pricewatch-', CACHE = PREFIX + 'v4';
+const PREFIX = 'pricewatch-', CACHE = PREFIX + 'v5';
 const SHELL = ['./', 'index.html', 'base.css', 'watch.css', 'secure.js', 'import.js', 'app.js', 'worker/watch-worker.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   // only our own old caches: Port Monitor shares this origin
@@ -13,8 +13,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+    // GitHub Pages lets browsers reuse files for 10 minutes; always check, so fixes arrive at once
+    fetch(url.href, { cache: 'no-cache' }).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(url.origin + url.pathname, copy)); }
       return res;
     }).catch(() => caches.open(CACHE).then(async c => (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' ? c.match('index.html') : Response.error())))
   );
