@@ -469,7 +469,21 @@ async function ourWorker() {
   return reg;
 }
 const within = (job, ms, msg) => Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
-var PERMISSION_WAIT = 30000;
+var PERMISSION_WAIT = 12000;
+// Samsung Internet can leave requestPermission() unanswered, so also watch the permission itself.
+// 'default' after the wait means: no answer, let pushManager.subscribe() ask instead.
+async function askPermission() {
+  let answer = '';
+  try { Promise.resolve(Notification.requestPermission(p => { answer = p || answer; })).then(p => { answer = p || answer; }, () => {}); } catch { /* subscribe() asks */ }
+  const end = Date.now() + PERMISSION_WAIT;
+  while (Date.now() < end) {
+    if (Notification.permission !== 'default') return Notification.permission;
+    if (answer && answer !== 'default') return answer;
+    if (answer === 'default') break; // closed without choosing
+    await new Promise(ok => setTimeout(ok, 250));
+  }
+  return Notification.permission;
+}
 $('#pushOn').onclick = async () => {
   const msg = t => { $('#pushMsg').textContent = t; }, s = state.settings;
   $('#pushOn').disabled = true;
@@ -485,7 +499,7 @@ $('#pushOn').onclick = async () => {
       const blocked = 'มือถือบล็อกแจ้งเตือนของเว็บนี้อยู่ เปิดได้ที่ ตั้งค่ามือถือ → แอป → เบราว์เซอร์นี้ (หรือ PriceWatch) → การแจ้งเตือน';
       if (Notification.permission === 'denied') throw new Error(blocked);
       msg('ขั้น 1/3 รอคุณกด "อนุญาต"…');
-      if (await within(Notification.requestPermission(), PERMISSION_WAIT, 'ไม่มีหน้าต่างให้กดอนุญาต · ' + blocked) !== 'granted') throw new Error(blocked);
+      if (await askPermission() === 'denied') throw new Error(blocked);
       if (!s.url) throw new Error('ใส่ URL ของ worker ก่อน');
       msg('ขั้น 2/3 เชื่อมกับ worker…');
       const reg = await within(ourWorker(), 15000, 'ตัวรับแจ้งเตือนไม่ตอบ ปิดแล้วเปิดแอปใหม่');
@@ -495,7 +509,8 @@ $('#pushOn').onclick = async () => {
         if (old) { await api('unsubscribe', { sub: old.toJSON() }); await old.unsubscribe(); }
       }
       msg('ขั้น 3/3 ลงทะเบียนเครื่องนี้…');
-      const sub = await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Secure.fromB64(key.replace(/-/g, '+').replace(/_/g, '/')) }), 30000, 'ลงทะเบียนกับบริการแจ้งเตือนของเบราว์เซอร์ไม่ได้ ลองใหม่');
+      const sub = await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Secure.fromB64(key.replace(/-/g, '+').replace(/_/g, '/')) }), 30000, 'เบราว์เซอร์ไม่ตอบการลงทะเบียน')
+        .catch(e => { throw new Error(`${e.name === 'NotAllowedError' ? blocked : 'ลงทะเบียนไม่ได้: ' + e.message} (สิทธิ์: ${Notification.permission})`); });
       await api('subscribe', { sub: sub.toJSON() });
       s.push = true; saveLocal();
       await sendWatch();
