@@ -173,10 +173,14 @@ const Importer = (() => {
   }
 
   function clean(o) {
+    // notes for the three automatic levels; the app works out their prices itself
+    const notes = {}, list = Array.isArray(o.triggers) ? o.triggers : [];
+    list.forEach(t => { if (t && ['watch', 'action', 'full'].includes(t.lv)) notes[t.lv] = { look: str(t.look), why: str(t.why) }; });
     return {
+      notes,
       symbol: str(o.symbol).toUpperCase().slice(0, 30), name: str(o.name).slice(0, 80), type: str(o.type), currency: str(o.currency).toUpperCase().slice(0, 3),
       bear: pos(o.bear ?? o.bare), base: pos(o.base), bull: pos(o.bull), mos: pct(o.mos), thesis: str(o.thesis), url: link(o.url), status: str(o.status).slice(0, 20), asof: day(o.asof),
-      triggers: (Array.isArray(o.triggers) ? o.triggers : []).map(t => {
+      triggers: list.filter(t => !(t && notes[t.lv])).map(t => {
         const a = action(t && t.action), p = pos(t && t.price);
         return a && p ? { action: a, op: opOf(t.op, a), price: p, look: str(t.look), why: str(t.why), ...(Number.isInteger(t.n) && t.n > 0 && t.n < 10 ? { n: t.n } : {}) } : null;
       }).filter(Boolean),

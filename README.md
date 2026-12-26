@@ -4,6 +4,7 @@
 เปิดที่ `https://dopardaxx.github.io/PriceWatch/`
 
 - **Trigger:** Buy / Sell / Observe พร้อมคำบรรยาย "ต้องดูอะไร" และ "เพราะอะไร"
+- **Trigger อัตโนมัติ:** Base = Watch, Base หัก MOS (ค่าเริ่มต้น 30%) = Action, Bear = Full action
 - **Valuation:** Bear / Base / Bull และ MOS พร้อมค่าก่อนหน้า
 - **เช็ก thesis:** เปิดหุ้นทุกครั้งจะเตือนให้กลับไปเช็กใน deep dive กดคัดลอกคำถามไปวางในแชท แล้วนำ JSON ท้ายคำตอบกลับมาวางที่ "นำเข้า"
 - **นำเข้า:** Excel (.xlsx), CSV, ตารางที่คัดลอกจาก Excel หรือ JSON
