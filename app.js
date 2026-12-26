@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => crypto.randomUUID();
-const VERSION = 7;
+const VERSION = 8;
 const TWO_HOURS = 2 * 3600e3;
 const WORKER_RE = /^https:\/\/[\w.-]+\.workers\.dev$/i;
 
@@ -177,7 +177,7 @@ const label = i => i.symbol && !i.symbol.startsWith('THGOLD-') ? i.symbol.replac
 function view(i) {
   const q = i.manual != null ? { price: i.manual, cur: i.currency } : state.quotes[i.symbol] || {};
   const price = q.price ?? null;
-  const trig = i.triggers.map(t => ({ ...t, hit: price != null && (t.op === '<=' ? price <= t.price : price >= t.price), gap: price ? (t.price - price) / price : null }));
+  const trig = i.triggers.map(t => ({ ...t, hit: price != null && (t.op === '<=' ? price <= t.price : price >= t.price), gap: price ? (t.price - price) / price : null, mos: i.base ? 1 - t.price / i.base : null, bear: i.bear ? i.bear / t.price - 1 : null }));
   trig.sort((a, b) => b.hit - a.hit || Math.abs(a.gap ?? 9) - Math.abs(b.gap ?? 9));
   const chk = i.checks && i.checks[0];
   const hits = trig.filter(t => t.hit);
@@ -215,7 +215,7 @@ function row(v) {
   const t = v.trig[0], show = v.hits.length ? v.hits : t ? [t] : [];
   return `<button type="button" class="item" data-id="${esc(v.i.id)}"><span class="sym">${esc(label(v.i))}${tag(v.i)}</span><span class="val">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></span>
     <span class="nm">${esc(v.name)}</span><span class="pnl ${v.day > 0 ? 'up' : v.day < 0 ? 'down' : 'muted'}">${v.day == null ? (v.i.manual != null ? 'ราคาเอง' : '') : pc(v.day, true)}</span>
-    ${show.map(t => `<span class="trg"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span> ${sign(t)} ${fmt(t.price)} <span class="muted">${t.hit ? 'ถึงแล้ว' : t.gap == null ? 'รอราคา' : 'อีก ' + pc(t.gap, true)}</span></span>`).join('') || '<span class="trg muted">ยังไม่มี trigger</span>'}
+    ${show.map(t => `<span class="trg"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span> ${sign(t)} ${fmt(t.price)} <span class="muted">${t.hit ? 'ถึงแล้ว' : t.gap == null ? 'รอราคา' : 'อีก ' + pc(t.gap, true)}${t.mos != null && t.action !== 'sell' ? ` · MOS ${pc(t.mos)}` : ''}</span></span>`).join('') || '<span class="trg muted">ยังไม่มี trigger</span>'}
     ${v.hits[0] && v.hits[0].look ? `<span class="look">${esc(v.hits[0].look)}</span>` : ''}
     <span class="meta"><span>${v.i.base ? `Base ${fmt(v.i.base)} · MOS ตอนนี้ ${pc(v.mos)}${v.i.mos != null ? ` (ต้องการ ${v.i.mos}%)` : ''}` : 'ยังไม่มี valuation'}</span><span class="${v.due ? 'stale' : ''}">${v.chk ? 'เช็ก thesis ' + date(v.chk.at) : 'ยังไม่เคยเช็ก thesis'}</span></span></button>`;
 }
@@ -236,7 +236,7 @@ function openDetail(id) {
       <p style="margin:12px 0 6px">เช็กแล้ว thesis เป็นอย่างไร?</p>
       <div class="form"><input id="chkNote" placeholder="บันทึกสั้นๆ (ไม่ใส่ก็ได้)" aria-label="บันทึกการเช็ก thesis"></div>
       <div class="row">${Object.entries(VERDICT).map(([k, n]) => `<button type="button" class="btn ghost small-btn" data-v="${k}">${n}</button>`).join('')}</div></div></section>
-    <section><h2>Trigger</h2>${v.trig.map(t => `<div class="trow"><div class="top"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span><b>${sign(t)} ${fmt(t.price)}</b><span class="muted small">${t.hit ? 'ถึงแล้ว' : t.gap == null ? '' : 'อีก ' + pc(t.gap, true)}</span></div>
+    <section><h2>Trigger</h2>${v.trig.map(t => `<div class="trow"><div class="top"><span class="act ${t.action}">${ACT[t.action]}${lot(t)}</span><b>${sign(t)} ${fmt(t.price)}</b><span class="muted small">${t.hit ? 'ถึงแล้ว' : t.gap == null ? '' : 'อีก ' + pc(t.gap, true)}</span></div>${t.mos != null && t.action !== 'sell' ? `<div class="small muted">MOS ที่ราคานี้ <b>${pc(t.mos)}</b>${t.bear != null ? ` · ถ้าลงไปถึง Bear ${pc(t.bear, true)}` : ''}</div>` : ''}
       ${t.look ? `<p class="pre"><span>ต้องดูอะไร</span>${esc(t.look)}</p>` : ''}${t.why ? `<p class="pre"><span>เพราะอะไร</span>${esc(t.why)}</p>` : ''}</div>`).join('') || '<p class="muted small">ยังไม่มี trigger</p>'}</section>
     <section><h2>Valuation${i.asof ? ` <span class="small muted">ณ ${esc(i.asof)}</span>` : ''}</h2>
       <div class="vals">${[['Bear', i.bear], ['Base', i.base], ['Bull', i.bull], ['ซื้อที่ MOS', v.buyAt]].map(([n, x]) => `<div><span class="label">${n}</span><b>${fmt(x)}</b><span class="small muted">${x && v.price ? pc(x / v.price - 1, true) : ''}</span></div>`).join('')}</div>
@@ -267,7 +267,7 @@ ${items.map(i => { const v = view(i); return [
     i.base || i.bear || i.bull ? `Valuation เดิม: bear ${fmt(i.bear)} / base ${fmt(i.base)} / bull ${fmt(i.bull)}${i.mos != null ? ` · MOS ที่ต้องการ ${i.mos}%` : ''}` : 'ยังไม่มี valuation',
     i.status && `สถานะราคาเข้า: ${i.status}`,
     i.thesis && `Thesis เดิม: ${i.thesis}`,
-    ...v.trig.map(t => `Trigger ${t.action}${t.n ? ` ไม้ ${t.n}` : ''} ${t.op} ${t.price}${t.hit ? ' (ถึงแล้ว)' : ''}${t.look ? ' · ต้องดู: ' + t.look : ''}${t.why ? ' · เพราะ: ' + t.why : ''}`),
+    ...v.trig.map(t => `Trigger ${t.action}${t.n ? ` ไม้ ${t.n}` : ''} ${t.op} ${t.price}${t.hit ? ' (ถึงแล้ว)' : ''}${t.mos != null && t.action !== 'sell' ? ` · MOS ${pc(t.mos)}` : ''}${t.look ? ' · ต้องดู: ' + t.look : ''}${t.why ? ' · เพราะ: ' + t.why : ''}`),
   ].filter(Boolean).join('\n'); }).join('\n\n')}
 
 ตอบเป็นรายตัว:

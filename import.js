@@ -99,7 +99,7 @@ const Importer = (() => {
     ['thesis', /^(thesis|investment thesis|note|notes|หมายเหตุ|สรุป)$/],
     ['url', /^(url|link|deep dive|deepdive|ลิงก์)$/],
     ['status', /^(status|สถานะ)$/],
-    ['asof', /^(as of|asof|date|updated|วันที่|อัปเดต)$/],
+    ['asof', /^(as of|asof|date|valued on|valuation date|updated|วันที่|อัปเดต)$/],
   ];
   const norm = s => String(s ?? '').toLowerCase().replace(/[_\n]+/g, ' ').replace(/\((?!%)[^)]*\)/g, '').replace(/[:*]/g, '').replace(/\s+/g, ' ').trim();
   // entry1, buy 2, ไม้ 3 ... : staged buys
@@ -136,7 +136,7 @@ const Importer = (() => {
   function day(v) { // Excel stores dates as day numbers
     const n = num(v);
     if (n > 30000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + n * 864e5).toISOString().slice(0, 10);
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(str(v));
+    const m = /^(\d{4}-\d{2}(?:-\d{2})?)/.exec(str(v));
     return m ? m[1] : '';
   }
 
