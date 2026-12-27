@@ -16,8 +16,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="base.css?v=9">
-<link rel="stylesheet" href="watch.css?v=9">
+<link rel="stylesheet" href="base.css?v=10">
+<link rel="stylesheet" href="watch.css?v=10">
 </head>
 <body>
 <header class="topbar">
@@ -58,6 +58,8 @@
       <p class="small">ใส่ URL ตัวดึงราคา (.workers.dev) เดิมของ Port Monitor ได้เลย ดูราคาได้ทันที ส่วนแจ้งเตือนตอนปิดแอปต้องตั้งเพิ่มอีกครั้งเดียว</p>
       <button type="button" class="btn" id="setupBtn">ไปตั้งค่า</button>
     </div>
+    <div id="fresh" class="card fresh" hidden></div>
+    <details id="history" class="card hist"><summary>🕘 ประวัติแจ้งเตือน <span id="histN" class="muted"></span></summary><div id="histBody"></div></details>
     <div id="remind" class="card remind" hidden></div>
     <nav id="filters" class="portbar" aria-label="กรอง"></nav>
     <div id="rows"></div>
@@ -167,8 +169,8 @@
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>
-<script src="secure.js?v=9"></script>
-<script src="import.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="secure.js?v=10"></script>
+<script src="import.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

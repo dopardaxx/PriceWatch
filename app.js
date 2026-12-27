@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => crypto.randomUUID();
-const VERSION = 9;
+const VERSION = 10;
 const TWO_HOURS = 2 * 3600e3;
 const WORKER_RE = /^https:\/\/[\w.-]+\.workers\.dev$/i;
 
@@ -30,7 +30,7 @@ const VERDICT = { ok: 'ยังเหมือนเดิม', changed: 'เ�
 
 // ---------- state ----------
 const state = {
-  items: [], updated: 0, quotes: {}, lastRefresh: 0,
+  items: [], updated: 0, quotes: {}, lastRefresh: 0, seen: {}, seenAt: {},
   settings: { url: '', key: '', notes: false, dive: '', days: 90, lock: 5, push: false, gh: { repo: '', token: '', path: 'watchlist.enc.json' } },
 };
 let filter = 'all', hitIds = new Set();
@@ -40,9 +40,10 @@ function adopt(d) {
   state.updated = d.updated || 0;
   state.quotes = d.quotes || {};
   state.lastRefresh = d.lastRefresh || 0;
+  state.seen = d.seen || {}; state.seenAt = d.seenAt || {}; // which reached levels were already looked at, on this device
   state.settings = { ...state.settings, ...(d.settings || {}), gh: { ...state.settings.gh, ...((d.settings || {}).gh || {}) } };
 }
-const vaultData = () => ({ items: state.items, updated: state.updated, quotes: state.quotes, lastRefresh: state.lastRefresh, settings: state.settings });
+const vaultData = () => ({ items: state.items, updated: state.updated, quotes: state.quotes, lastRefresh: state.lastRefresh, seen: state.seen, seenAt: state.seenAt, settings: state.settings });
 // leaves out the GitHub token and what belongs to this device only
 const sharedData = () => ({ items: state.items, updated: state.updated, settings: { url: state.settings.url, key: state.settings.key, notes: state.settings.notes, dive: state.settings.dive, days: state.settings.days } });
 
@@ -194,6 +195,7 @@ const diveUrl = i => { const u = i.url || state.settings.dive; return /^https:\/
 // ---------- list ----------
 function render() {
   const all = state.items.map(view);
+  drawFresh(all); drawHistory();
   $('#setupCard').hidden = !!state.settings.url;
   const acts = all.filter(v => v.hits.some(t => t.action !== 'observe')), hit = acts.length ? acts : all.filter(v => v.hits.length), due = all.filter(v => v.due);
   hitIds = new Set(hit.map(v => v.i.id));
@@ -225,6 +227,59 @@ function row(v) {
     <span class="meta"><span>${v.i.base ? `Base ${fmt(v.i.base)} · MOS ตอนนี้ ${pc(v.mos)}${v.i.mos != null ? ` (ต้องการ ${v.i.mos}%)` : ''}` : 'ยังไม่มี valuation'}</span><span class="${v.due ? 'stale' : ''}">${v.chk ? 'เช็ก thesis ' + date(v.chk.at) : 'ยังไม่เคยเช็ก thesis'}</span></span></button>`;
 }
 
+// ---------- what is new ----------
+let alerts = [];
+function loadAlerts() {
+  return new Promise(done => {
+    const r = indexedDB.open('pricewatch', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('alerts', { keyPath: 'id', autoIncrement: true });
+    r.onerror = () => done();
+    r.onsuccess = () => {
+      const st = r.result.transaction('alerts', 'readwrite').objectStore('alerts'), q = st.getAll();
+      q.onsuccess = () => { const old = Date.now() - 30 * 864e5; alerts = q.result.filter(a => a.at > old); q.result.forEach(a => { if (a.at <= old) st.delete(a.id); }); r.result.close(); done(); };
+      q.onerror = () => done();
+    };
+  });
+}
+const seenKey = t => `${t.id}|${t.op}${t.price}`;
+const alertedAt = i => Math.max(0, ...alerts.filter(a => a.symbol ? a.symbol === i.symbol : a.labels.some(l => l === label(i) || l === `${label(i)} (${i.status})`)).map(a => a.at));
+const depth = v => v.hits.some(t => t.lv === 'full') ? 0 : v.hits.some(t => t.action !== 'observe') ? 1 : v.hits.length ? 2 : 3;
+function freshOnes(all) {
+  let dirty = false;
+  all.forEach(v => v.trig.forEach(t => { // forget it once the price has left by 1%, like the worker does
+    if (state.seen[seenKey(t)] && v.price != null && (t.op === '<=' ? v.price > t.price * 1.01 : v.price < t.price * 0.99)) { delete state.seen[seenKey(t)]; dirty = true; }
+  }));
+  if (dirty) saveLocal();
+  return all.map(v => ({ v, at: alertedAt(v.i) })).filter(({ v, at }) => at > (state.seenAt[v.i.id] || 0) || v.hits.some(t => !state.seen[seenKey(t)])).sort((a, b) => depth(a.v) - depth(b.v) || b.at - a.at);
+}
+function markSeen(items) {
+  items.forEach(i => { view(i).hits.forEach(t => { state.seen[seenKey(t)] = 1; }); state.seenAt[i.id] = Date.now(); });
+  saveLocal();
+}
+const mainHit = v => v.hits.filter(t => t.lv || t.n).sort((a, b) => a.price - b.price)[0] || v.hits[0];
+function drawFresh(all) {
+  const f = freshOnes(all), el = $('#fresh');
+  el.hidden = !f.length;
+  el.innerHTML = !f.length ? '' : `<div class="card-head" style="margin-bottom:6px"><b>🔔 ใหม่ ยังไม่ได้ดู ${f.length} ตัว</b><button type="button" class="btn ghost small-btn" data-seen>ดูแล้วทั้งหมด</button></div>`
+    + f.map(({ v, at }) => { const t = mainHit(v); return `<button type="button" class="frow" data-id="${esc(v.i.id)}"><span><b>${esc(label(v.i))}</b> ${t ? `<span class="act ${t.action}">${actName(t)}${lot(t)}</span>` : '<span class="tag">ราคาเด้งกลับแล้ว</span>'}</span><span class="r"><b>${fmt(v.price)}</b>${t ? ` <span class="muted">${sign(t)} ${fmt(t.price)}</span>` : ''}</span>${at ? `<span class="small muted w">เตือนเมื่อ ${clock(at)}</span>` : ''}</button>`; }).join('');
+}
+function drawHistory() {
+  $('#history').hidden = !state.items.length;
+  $('#histN').textContent = alerts.length ? `(${alerts.length})` : '';
+  const find = l => state.items.find(i => l === label(i) || l === `${label(i)} (${i.status})`);
+  const line = (i, text) => i ? `<button type="button" class="frow" data-id="${esc(i.id)}"><span>${esc(text)}</span><span class="r muted">ตอนนี้ ${fmt(view(i).price)}</span></button>` : `<p class="small muted">${esc(text)}</p>`;
+  $('#histBody').innerHTML = [...alerts].reverse().map(a => {
+    const rows = a.symbol ? line(state.items.find(i => i.symbol === a.symbol), `${a.title || a.symbol} · ${(a.body || '').split('\n')[0]}`)
+      : (a.body || '').split('\n').map(t => { const m = /^\S+ (?:Buy|Sell|Observe) (.+) [\d.,]+$/u.exec(t); return line(m && find(m[1]), t); }).join('');
+    return `<div class="hrow"><b class="small">${clock(a.at)}</b>${rows}</div>`;
+  }).join('') || '<p class="small muted">ยังไม่มี ระบบเริ่มเก็บตั้งแต่เวอร์ชันนี้ แจ้งเตือนครั้งต่อไปจะมาอยู่ที่นี่</p>';
+}
+$('#histBody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openDetail(b.dataset.id); };
+$('#fresh').onclick = e => {
+  if (e.target.closest('[data-seen]')) { markSeen(freshOnes(state.items.map(view)).map(f => f.v.i)); render(); return; }
+  const b = e.target.closest('[data-id]'); if (b) openDetail(b.dataset.id);
+};
+
 // ---------- detail + thesis check ----------
 let openId = null;
 const itemOf = id => state.items.find(x => x.id === id);
@@ -232,9 +287,9 @@ function openDetail(id) {
   const i = itemOf(id);
   if (!i) return;
   openId = id;
-  const v = view(i), url = diveUrl(i), h = i.hist && i.hist[0];
+  const v = view(i), top = mainHit(v), url = diveUrl(i), h = i.hist && i.hist[0];
   $('#detailBody').innerHTML = `<div class="sheet-head"><h2>${esc(label(i))} <span class="tag">${esc((TYPES[i.type] || TYPES.other).label)}</span>${tag(i)}</h2><button type="button" class="icon-btn" data-close aria-label="ปิด">✕</button></div>
-    <div class="big">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></div><div class="small muted">${esc(v.name)}</div>
+    <div class="big">${fmt(v.price)} <span class="small muted">${esc(v.cur)}</span></div><div class="small muted">${esc(v.name)}</div>${top ? `<div class="reached"><span class="act ${top.action}">${actName(top)}${lot(top)}</span> ถึงแล้ว: ราคา ${fmt(v.price)} ${sign(top)} ${fmt(top.price)}${top.look ? `<p class="pre">${esc(top.look)}</p>` : ''}</div>` : ''}
     <section><div class="card remind" style="margin:0"><b>เช็ก thesis ใน deep dive อีกรอบก่อน</b><p>${v.chk ? `ล่าสุด ${date(v.chk.at)}: ${VERDICT[v.chk.verdict] || ''}${v.chk.note ? ' · ' + esc(v.chk.note) : ''}${v.due ? ' · <span class="stale">เกินกำหนดแล้ว</span>' : ''}` : 'ยังไม่เคยเช็ก'}</p>
       <div class="row"><button type="button" class="btn" data-copy="one">คัดลอกคำถาม</button>${url ? `<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="${esc(url)}">เปิด deep dive</a>` : ''}</div>
       ${url ? '' : '<p class="small" style="margin:8px 0 0">ใส่ลิงก์ deep dive ได้ที่ปุ่มแก้ไข หรือหน้าตั้งค่า</p>'}
@@ -249,6 +304,7 @@ function openDetail(id) {
     ${i.thesis ? `<section><h2>Thesis</h2><p class="pre">${esc(i.thesis)}</p></section>` : ''}
     ${(i.checks || []).length > 1 ? `<section><h2>ประวัติเช็ก thesis</h2>${i.checks.slice(0, 10).map(c => `<p class="small">${date(c.at)} · ${VERDICT[c.verdict] || ''}${c.price ? ' · ราคา ' + fmt(c.price) : ''}${c.note ? ' · ' + esc(c.note) : ''}</p>`).join('')}</section>` : ''}
     <div class="row" style="margin-top:16px"><button type="button" class="btn ghost" data-edit>แก้ไข</button></div>`;
+  markSeen([i]); render();
   if (!$('#detail').open) $('#detail').showModal();
 }
 $('#detailBody').onclick = e => {
@@ -624,8 +680,9 @@ if (location.hash.startsWith('#t=')) { try { wanted = decodeURIComponent(locatio
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   swReg = navigator.serviceWorker.register('sw.js').catch(() => null);
   navigator.serviceWorker.addEventListener('message', e => {
-    if (!e.data || !e.data.open || $('#edit').open) return; // never throw away a half-typed form
-    if (Secure.isUnlocked()) openSymbol(e.data.open); else wanted = e.data.open;
+    if (!e.data || !e.data.alert || $('#edit').open) return; // never throw away a half-typed form
+    if (!Secure.isUnlocked()) { wanted = e.data.open; return; }
+    loadAlerts().then(() => { $$('dialog[open]').forEach(d => d.close()); show('list'); render(); refresh(); openSymbol(e.data.open); });
   });
 }
 
@@ -635,6 +692,7 @@ document.addEventListener('visibilitychange', () => {
   if (!Secure.isUnlocked()) return;
   const m = Number(state.settings.lock) || 0;
   if (m && hiddenAt && Date.now() - hiddenAt > m * 60000) { location.reload(); return; }
+  loadAlerts().then(render);
   if (ghOn()) pullNow();
   if (isStale()) refresh();
 });
@@ -676,8 +734,9 @@ async function unlock(pass) {
     } else adopt(await Secure.unlock(pass));
     $('#lockPass').value = $('#lockPass2').value = ''; $('#lock').hidden = true;
     document.body.classList.add('unlocked');
+    await loadAlerts();
     fillSettings(); showStatus(); render();
-    if (isStale() || state.items.some(i => i.symbol && i.manual == null && !state.quotes[i.symbol])) refresh();
+    if (isStale() || alerts.some(a => a.at > state.lastRefresh) || state.items.some(i => i.symbol && i.manual == null && !state.quotes[i.symbol])) refresh();
     if (ghOn()) pullNow();
     if (wanted) { openSymbol(wanted); wanted = ''; }
   } catch (e) { $('#lockErr').textContent = e.message; }

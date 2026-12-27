@@ -43,3 +43,12 @@ a.btn { text-decoration: none; }
 #pkBtn { margin-bottom: 14px; }
 .st-locked { color: var(--buy); }
 .st-unconfirmed, .st-proposed { color: var(--observe); }
+.fresh { border: 2px solid var(--observe); }
+.frow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; width: 100%; min-height: 44px; align-items: center; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 9px 0; cursor: pointer; font-size: 14px; }
+.frow .r { text-align: right; font-variant-numeric: tabular-nums; }
+.frow .w { grid-column: 1 / -1; }
+.reached { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+.reached .pre { margin-top: 6px; }
+.hist { padding: 12px 16px; }
+.hist summary { margin: 0; min-height: 24px; }
+.hrow { margin-top: 12px; }
